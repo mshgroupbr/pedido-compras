@@ -306,6 +306,7 @@ body.desk.no-side #toast{left:50%}
     </div>
     <button class="btn-excel-home" onclick="exportConsolidado()"><i class="ti ti-file-spreadsheet"></i> Exportar consolidado do dia</button>
     <button class="btn-excel-home" onclick="exportPendentesPorSetor()"><i class="ti ti-file-spreadsheet"></i> Exportar itens pendentes por setor</button>
+    <button class="btn-excel-home" onclick="goTo('s-utens')" style="border-color:#B8860B;color:#8B6508;font-weight:600"><i class="ti ti-tools-kitchen-2"></i> Utensílios · temporada e eventos</button>
     <button class="btn-excel-home" onclick="ativarAcessoGerenteCompras()" id="btn-gerente-compras" style="border-color:#8B7355;color:#8B7355"><i class="ti ti-key"></i> <span id="txt-gerente-compras">Acesso Gerente de Compras</span></button>
     <div>
       <div class="sec-l" id="list-title">Pedidos</div>
@@ -372,6 +373,50 @@ body.desk.no-side #toast{left:50%}
     <div class="pt-tabs"><button id="pt-t1" class="on" onclick="ptAba(1)">Por setor</button><button id="pt-t2" onclick="ptAba(2)">Total por produto</button></div>
     <div id="pt-conteudo"></div>
     <button class="btn-or" onclick="exportPendentesPorSetorExec()"><i class="ti ti-file-spreadsheet"></i> Baixar Excel</button>
+  </div>
+</div>
+
+<!-- UTENSILIOS TEMPORADA / EVENTOS -->
+<div class="screen" id="s-utens">
+  <div class="hdr">
+    <div class="hico"><i class="ti ti-tools-kitchen-2"></i></div>
+    <div class="htxt"><h1>Utensílios</h1><p>Temporada e eventos</p></div>
+    <button class="back" onclick="goTo('s-home')"><i class="ti ti-x"></i></button>
+  </div>
+  <div class="body">
+    <div class="card">
+      <label class="fl">Setor</label>
+      <select id="ut-setor" onchange="utSetorChange()"><option>Bar</option><option>Cozinha</option><option>Salão</option></select>
+    </div>
+    <div class="card">
+      <label class="fl">Pedido para</label>
+      <select id="ut-tipo" onchange="utTipoChange()" style="margin-bottom:10px"><option value="temporada">Temporada</option><option value="evento">Evento</option></select>
+      <input type="text" id="ut-evento" placeholder="Nome da temporada (ex.: Verão 2026/27)" style="margin-bottom:10px">
+      <label class="fl" style="margin-top:4px">Precisa chegar até (opcional)</label>
+      <input type="date" id="ut-prazo">
+    </div>
+    <div class="card">
+      <label class="fl">Solicitante</label>
+      <input type="text" id="ut-nome" placeholder="Seu nome">
+    </div>
+    <div class="card">
+      <label class="fl">Itens (utensílios)</label>
+      <div id="ut-itens" style="display:flex;flex-direction:column;gap:12px"></div>
+      <button type="button" class="btn-add" onclick="utAddItem()"><i class="ti ti-plus"></i> Adicionar item</button>
+    </div>
+    <div class="card">
+      <label class="fl">Observação</label>
+      <textarea id="ut-obs" rows="3" placeholder="Detalhes, motivo, cor, tamanho..."></textarea>
+    </div>
+    <button class="btn-or" onclick="utEnviar()"><i class="ti ti-send"></i> Enviar pedido de utensílios</button>
+    <div>
+      <div class="sec-l" id="ut-titulo-lista">Pedidos do setor</div>
+      <div style="display:flex;gap:8px;margin-bottom:10px">
+        <select id="ut-fsetor" onchange="renderUtensLista()"></select>
+        <select id="ut-fstatus" onchange="renderUtensLista()"><option value="">Todos os status</option><option value="pending">Pendente</option><option value="aprovado">Aprovado</option><option value="comprado">Comprado</option><option value="entregue">Entregue</option><option value="recusado">Recusado</option></select>
+      </div>
+      <div id="ut-lista" style="display:flex;flex-direction:column;gap:10px"></div>
+    </div>
   </div>
 </div>
 
@@ -578,6 +623,7 @@ function goTo(id){
   window.scrollTo(0,0);
   if(id==='s-home') renderHome();
   if(id==='s-form' && !editingId) initForm();
+  if(id==='s-utens') renderUtens();
   try{ atualizarLayoutTela(id); }catch(e){}
   if(id!=='s-pendentes'){ const u=document.getElementById('pt-undo'); if(u) u.style.display='none'; }
 }
@@ -1323,7 +1369,7 @@ aplicarTemaUnidade();
 initFirebase();
 
 /* ===== MODO COMPUTADOR ===== */
-var SIDE_ITENS = [['s-home','🏠','Início'],['s-form','➕','Novo pedido'],['__pend','⏳','Pendentes'],['__todos','📋','Todos os pedidos'],['-',0,0],['__dia','📄','Exportar consolidado do dia'],['__setor','🗂️','Itens pendentes por setor'],['-',0,0],['__gc','🔑','Acesso Gerente de Compras']];
+var SIDE_ITENS = [['s-home','🏠','Início'],['s-form','➕','Novo pedido'],['s-utens','🧰','Utensílios temporada/eventos'],['__pend','⏳','Pendentes'],['__todos','📋','Todos os pedidos'],['-',0,0],['__dia','📄','Exportar consolidado do dia'],['__setor','🗂️','Itens pendentes por setor'],['-',0,0],['__gc','🔑','Acesso Gerente de Compras']];
 var TELAS_SEM_MENU = ['s-unidade'];
 function modoTelaAtual(){
   let m = null; try{ m = localStorage.getItem('modoTela'); }catch(e){}
@@ -1357,6 +1403,87 @@ function renderSide(){
     '<div class="side-foot"><div class="side-unit">'+getUnidadeAtual()+'</div>' +
     '<button class="side-it" onclick="goTo(\'s-unidade\')"><span class="side-ic">🚪</span> Trocar unidade</button></div>';
 }
+// ---- UTENSILIOS TEMPORADA / EVENTOS ----
+var UT_REF = db.ref('utensilios');
+var _ut = {};
+var _utItens = [{n:'',q:'',l:''}];
+var UT_ST = {pending:['Pendente','#e08a00'],aprovado:['Aprovado','#2e7d32'],comprado:['Comprado','#1565c0'],entregue:['Entregue','#555555'],recusado:['Recusado','#c62828']};
+try{ UT_REF.on('value', function(snap){ _ut = snap.val() || {}; var sc=document.getElementById('s-utens'); if(sc && sc.classList.contains('active')) renderUtensLista(); }); }catch(e){ console.warn(e); }
+function utEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function utDaUnidade(r){ return getUnidadeAtual()==='Texas Country Bar' ? r.unidade==='Texas Country Bar' : r.unidade!=='Texas Country Bar'; }
+function renderUtens(){
+  var st = document.getElementById('ut-setor');
+  var sv = ''; try{ sv = localStorage.getItem('pc_ut_setor')||''; }catch(e){}
+  if(sv) st.value = sv;
+  var nm = document.getElementById('ut-nome'); if(!nm.value){ try{ nm.value = localStorage.getItem('pc_ut_nome') || nomeGerenteCompras() || ''; }catch(e){} }
+  utTipoChange(); utRenderItens(); utMontaFiltro(); renderUtensLista();
+}
+function utSetorChange(){ try{ localStorage.setItem('pc_ut_setor', document.getElementById('ut-setor').value); }catch(e){} utMontaFiltro(); renderUtensLista(); }
+function utTipoChange(){ var t=document.getElementById('ut-tipo').value; document.getElementById('ut-evento').placeholder = t==='evento' ? 'Nome e data do evento (ex.: Casamento 12/12)' : 'Nome da temporada (ex.: Verão 2026/27)'; }
+function utMontaFiltro(){
+  var f = document.getElementById('ut-fsetor'); var atual = f.value; var gc = isGerenteCompras();
+  var ops = (gc ? ['Todos os setores'] : []).concat(['Bar','Cozinha','Salão']);
+  f.innerHTML = ops.map(function(o){ return '<option value="'+(o==='Todos os setores'?'':o)+'">'+o+'</option>'; }).join('');
+  if(gc){ f.value = (atual!==undefined ? atual : ''); }
+  else { f.value = document.getElementById('ut-setor').value; }
+  document.getElementById('ut-titulo-lista').textContent = gc ? 'Pedidos de utensílios (gestão)' : 'Pedidos do setor';
+}
+function utRenderItens(){
+  document.getElementById('ut-itens').innerHTML = _utItens.map(function(it,i){
+    return '<div style="border:.5px solid var(--bdr);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">'+
+      '<div style="display:flex;gap:8px"><input type="text" placeholder="Utensílio (ex.: Taça de gin)" value="'+utEsc(it.n)+'" oninput="_utItens['+i+'].n=this.value" style="flex:1">'+
+      '<input type="number" inputmode="numeric" min="1" placeholder="Qtd" value="'+utEsc(it.q)+'" oninput="_utItens['+i+'].q=this.value" style="width:80px"></div>'+
+      '<input type="text" placeholder="Link ou referência (foto, site, loja)" value="'+utEsc(it.l)+'" oninput="_utItens['+i+'].l=this.value">'+
+      (_utItens.length>1 ? '<button type="button" class="btn-sec" onclick="utRemItem('+i+')" style="padding:8px"><i class="ti ti-trash"></i> Remover item</button>' : '')+'</div>';
+  }).join('');
+}
+function utAddItem(){ _utItens.push({n:'',q:'',l:''}); utRenderItens(); }
+function utRemItem(i){ _utItens.splice(i,1); if(!_utItens.length) _utItens.push({n:'',q:'',l:''}); utRenderItens(); }
+function utEnviar(){
+  var itens = _utItens.map(function(x){ return {n:(x.n||'').trim(), q:(x.q||'').toString().trim(), l:(x.l||'').trim()}; }).filter(function(x){ return x.n; });
+  if(!itens.length){ alert('Adicione pelo menos um utensílio.'); return; }
+  var nome = document.getElementById('ut-nome').value.trim();
+  if(!nome){ alert('Informe o nome do solicitante.'); return; }
+  var ped = { unidade:getUnidadeAtual(), setor:document.getElementById('ut-setor').value, tipo:document.getElementById('ut-tipo').value,
+    evento:document.getElementById('ut-evento').value.trim(), prazo:document.getElementById('ut-prazo').value||'', solicitante:nome,
+    itens:itens, obs:document.getElementById('ut-obs').value.trim(), status:'pending', ts:Date.now() };
+  try{ localStorage.setItem('pc_ut_nome', nome); localStorage.setItem('pc_ut_setor', ped.setor); }catch(e){}
+  UT_REF.push(ped).then(function(){ toast('Pedido de utensílios enviado ✅'); }).catch(function(){ toast('Erro ao enviar, tente de novo'); });
+  _utItens = [{n:'',q:'',l:''}]; document.getElementById('ut-obs').value=''; document.getElementById('ut-evento').value=''; document.getElementById('ut-prazo').value='';
+  utRenderItens();
+  document.getElementById('ut-fsetor').value = isGerenteCompras() ? '' : ped.setor; renderUtensLista();
+}
+function renderUtensLista(){
+  var box = document.getElementById('ut-lista'); if(!box) return;
+  var gc = isGerenteCompras();
+  var fs = document.getElementById('ut-fsetor').value, fst = document.getElementById('ut-fstatus').value;
+  var lista = Object.keys(_ut).map(function(k){ return Object.assign({_k:k}, _ut[k]); }).filter(function(r){
+    if(!utDaUnidade(r)) return false;
+    if(!gc && r.setor !== (fs || document.getElementById('ut-setor').value)) return false;
+    if(gc && fs && r.setor !== fs) return false;
+    if(fst && r.status !== fst) return false;
+    return true; }).sort(function(a,b){ return (b.ts||0)-(a.ts||0); });
+  if(!lista.length){ box.innerHTML = '<div style="text-align:center;color:#888;padding:24px 0">Nenhum pedido de utensílios ainda</div>'; return; }
+  box.innerHTML = lista.map(function(r){
+    var s = UT_ST[r.status] || UT_ST.pending;
+    var dt = r.ts ? new Date(r.ts).toLocaleDateString('pt-BR') + ' ' + new Date(r.ts).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) : '';
+    var prazo = r.prazo ? r.prazo.split('-').reverse().join('/') : '';
+    var itens = (r.itens||[]).map(function(i){
+      var lk = i.l ? (/^https?:\/\//i.test(i.l) ? ' · <a href="'+utEsc(i.l)+'" target="_blank" rel="noopener" style="color:#1565c0">link</a>' : ' · '+utEsc(i.l)) : '';
+      return '<div style="padding:3px 0">• <b>'+utEsc(i.q||'-')+' ×</b> '+utEsc(i.n)+lk+'</div>'; }).join('');
+    var acoes = gc ? '<div style="display:flex;gap:8px;margin-top:10px"><select onchange="utSetStatus(\''+r._k+'\',this.value)" style="flex:1">'+
+      Object.keys(UT_ST).map(function(k){ return '<option value="'+k+'"'+(k===r.status?' selected':'')+'>'+UT_ST[k][0]+'</option>'; }).join('')+'</select>'+
+      '<button class="btn-sec" onclick="utExcluir(\''+r._k+'\')" style="width:auto;padding:0 14px"><i class="ti ti-trash"></i></button></div>' : '';
+    return '<div class="card"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><div style="font-weight:700;flex:1">'+utEsc(r.setor)+' · '+(r.tipo==='evento'?'Evento':'Temporada')+'</div>'+
+      '<span style="background:'+s[1]+';color:#fff;border-radius:10px;padding:3px 10px;font-size:12px;font-weight:600">'+s[0]+'</span></div>'+
+      (r.evento ? '<div style="font-size:13px;margin-bottom:4px">'+utEsc(r.evento)+'</div>' : '')+
+      '<div style="font-size:12px;color:#777;margin-bottom:6px">'+utEsc(r.solicitante||'')+' · '+dt+(prazo?' · prazo '+prazo:'')+'</div>'+
+      '<div style="font-size:14px">'+itens+'</div>'+
+      (r.obs ? '<div style="font-size:13px;color:#555;margin-top:6px">Obs: '+utEsc(r.obs)+'</div>' : '')+acoes+'</div>';
+  }).join('');
+}
+function utSetStatus(k, st){ if(!isGerenteCompras()){ toast('Apenas a Gerente de Compras'); return; } UT_REF.child(k).update({status:st}); }
+function utExcluir(k){ if(!isGerenteCompras()){ toast('Apenas a Gerente de Compras'); return; } if(confirm('Excluir este pedido de utensílios?')) UT_REF.child(k).remove(); }
 function atualizarLayoutTela(id){
   document.body.classList.toggle('no-side', TELAS_SEM_MENU.indexOf(id) >= 0);
   renderSide();
