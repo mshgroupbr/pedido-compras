@@ -261,6 +261,25 @@ body.desk #s-home .stats{max-width:520px}
 body.desk #req-list{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:10px}
 body.desk #toast{left:calc(50% + 124px)}
 body.desk.no-side #toast{left:50%}
+.cot-card input[type=text],.cot-card textarea,.cot-card input[type=file]{font-size:14px}
+.cot-g3{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px}
+.cot-note{font-size:12px;color:var(--tx2);margin-top:6px}
+.cot-scroll{overflow-x:auto;margin-top:8px}
+.cot-t{border-collapse:collapse;width:100%;font-size:13px}
+.cot-t th{background:var(--surf2);text-align:left;padding:7px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
+.cot-t td{padding:5px 6px;border-bottom:.5px solid var(--bdr);vertical-align:middle}
+.cot-t td input{padding:7px 8px;font-size:13px;min-width:0}
+.cot-x{background:none;border:none;color:#c62828;font-size:16px;cursor:pointer;padding:4px 8px}
+.cot-camp{display:flex;gap:14px;align-items:center;background:var(--or-l);border:1.5px solid var(--or);border-radius:var(--r);padding:16px}
+.cot-trofeu{font-size:38px}
+.cot-camp-l{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--tx2)}
+.cot-camp-n{font-size:22px;font-weight:700;color:var(--tx)}
+.cot-camp-v{font-size:18px;font-weight:600;color:var(--or)}
+.cot-warn{background:#fff3cd;color:#664d03;border-radius:var(--rs);padding:10px 12px;font-size:13px}
+.cot-rk tr.best td{background:var(--gr-l)}
+.cot-min{background:var(--gr-l);font-weight:700;color:#0b6b4c}
+.cot-na{color:var(--tx3)}
+.cot-red{color:#c62828}
 </style>
 </head>
 <body>
@@ -307,6 +326,7 @@ body.desk.no-side #toast{left:50%}
     <button class="btn-excel-home" onclick="exportConsolidado()"><i class="ti ti-file-spreadsheet"></i> Exportar consolidado do dia</button>
     <button class="btn-excel-home" onclick="exportPendentesPorSetor()"><i class="ti ti-file-spreadsheet"></i> Exportar itens pendentes por setor</button>
     <button class="btn-excel-home" onclick="goTo('s-utens')" style="border-color:#B8860B;color:#8B6508;font-weight:600"><i class="ti ti-tools-kitchen-2"></i> Utensílios · temporada e eventos</button>
+    <button class="btn-excel-home" onclick="cotAbrir()" style="border-color:#2C3E35;color:#2C3E35;font-weight:600"><i class="ti ti-scale"></i> Cotações · comparar fornecedores</button>
     <button class="btn-excel-home" onclick="ativarAcessoGerenteCompras()" id="btn-gerente-compras" style="border-color:#8B7355;color:#8B7355"><i class="ti ti-key"></i> <span id="txt-gerente-compras">Acesso Gerente de Compras</span></button>
     <div>
       <div class="sec-l" id="list-title">Pedidos</div>
@@ -373,6 +393,30 @@ body.desk.no-side #toast{left:50%}
     <div class="pt-tabs"><button id="pt-t1" class="on" onclick="ptAba(1)">Por setor</button><button id="pt-t2" onclick="ptAba(2)">Total por produto</button></div>
     <div id="pt-conteudo"></div>
     <button class="btn-or" onclick="exportPendentesPorSetorExec()"><i class="ti ti-file-spreadsheet"></i> Baixar Excel</button>
+  </div>
+</div>
+
+<!-- COTAÇÕES -->
+<div class="screen" id="s-cot">
+  <div class="hdr">
+    <div class="hico"><i class="ti ti-scale"></i></div>
+    <div class="htxt"><h1>Cotações</h1><p>Comparativo de fornecedores</p></div>
+    <button class="back" onclick="goTo('s-home')"><i class="ti ti-x"></i></button>
+  </div>
+  <div class="body" id="cot-edit" style="display:flex">
+    <div class="cot-note" style="margin:0">Anexe o PDF ou cole o texto da cotação de cada fornecedor (até 5). O app sugere os itens e preços; confira e corrija antes de gerar.</div>
+    <div id="cot-forns" style="display:flex;flex-direction:column;gap:14px"></div>
+    <button class="btn-sec" id="cot-add" onclick="cotAddForn()">+ Adicionar fornecedor</button>
+    <button class="btn-or" onclick="cotGerar()"><i class="ti ti-trophy"></i> Gerar comparativo</button>
+    <button class="btn-sec" onclick="cotReset()">Limpar e começar nova cotação</button>
+  </div>
+  <div class="body" id="cot-rel" style="display:none">
+    <div id="cot-rel-body" style="display:flex;flex-direction:column;gap:14px"></div>
+    <div class="btn-row">
+      <button class="btn-sec" onclick="cotExcel()">📊 Excel</button>
+      <button class="btn-sec" onclick="cotPdf()">📄 PDF / imprimir</button>
+    </div>
+    <button class="btn-sec" onclick="cotMostrar('edit')">← Voltar e editar</button>
   </div>
 </div>
 
@@ -1495,6 +1539,279 @@ function atualizarLayoutTela(id){
 aplicarModoTela();
 atualizarLayoutTela((document.querySelector('.screen.active')||{}).id || '');
 
+</script>
+<script>
+var COT_MAX = 5;
+var COT_FORN = [];
+var COT_RES = null;
+function cotEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function cotBRL(v){ return (v==null||isNaN(v)) ? '—' : Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}); }
+function cotNum(s){ return parseFloat(String(s).replace(/\./g,'').replace(',','.')); }
+function cotParseNum(s){ s=String(s==null?'':s).trim(); if(!s) return 0; if(/,/.test(s)) return cotNum(s); var n=parseFloat(s); return isNaN(n)?0:n; }
+function cotAbrir(){
+var ok=false; try{ ok = sessionStorage.getItem('pc_cot_ok')==='1'; }catch(e){}
+if(ok){ cotEntrar(); return; }
+senhaCallback = function(){ try{ sessionStorage.setItem('pc_cot_ok','1'); }catch(e){} cotEntrar(); };
+document.getElementById('modal-senha-title').textContent = 'Cotações · digite a senha';
+document.getElementById('modal-senha-input').value = '';
+document.getElementById('modal-senha').classList.add('show');
+setTimeout(function(){ document.getElementById('modal-senha-input').focus(); },100);
+}
+function cotEntrar(){
+if(!COT_FORN.length){ cotNovo(); }
+goTo('s-cot'); cotMostrar('edit'); cotRenderEdit();
+}
+function cotNovo(){
+COT_FORN = []; COT_RES = null;
+for(var i=0;i<2;i++) COT_FORN.push(cotForn());
+}
+function cotForn(){ return {nome:'',frete:'',prazo:'',pgto:'',texto:'',arq:'',itens:[]}; }
+function cotMostrar(v){
+document.getElementById('cot-edit').style.display = v==='edit' ? 'flex' : 'none';
+document.getElementById('cot-rel').style.display = v==='rel' ? 'flex' : 'none';
+window.scrollTo(0,0);
+}
+function cotReset(){
+if(!confirm('Limpar todas as cotações e começar uma nova?')) return;
+cotNovo(); cotRenderEdit();
+}
+function cotAddForn(){
+if(COT_FORN.length>=COT_MAX){ toast('Máximo de '+COT_MAX+' fornecedores'); return; }
+COT_FORN.push(cotForn()); cotRenderEdit();
+}
+function cotRemForn(i){
+if(COT_FORN.length<=2){ toast('Mantenha ao menos 2 fornecedores'); return; }
+COT_FORN.splice(i,1); cotRenderEdit();
+}
+function cotSet(i,k,v){ COT_FORN[i][k]=v; }
+function cotSetItem(i,j,k,v){ var it=COT_FORN[i].itens[j]; if(!it) return; it[k] = (k==='q'||k==='p') ? cotParseNum(v) : v; cotAtualizaTot(i); }
+function cotAddItem(i){ COT_FORN[i].itens.push({n:'',u:'UN',q:1,p:0}); cotRenderEdit(); }
+function cotRemItem(i,j){ COT_FORN[i].itens.splice(j,1); cotRenderEdit(); }
+function cotAtualizaTot(i){
+var el=document.getElementById('cot-tot-'+i); if(!el) return;
+var t=0; COT_FORN[i].itens.forEach(function(it){ t+=(it.q||0)*(it.p||0); });
+el.textContent = 'Soma dos itens: '+cotBRL(t);
+}
+function cotRenderEdit(){
+var h = '';
+COT_FORN.forEach(function(f,i){
+h += '<div class="card cot-card"><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><b style="font-size:15px;flex:1">Fornecedor '+(i+1)+'</b>'+
+'<button class="btn-sec" style="width:auto;padding:6px 10px" onclick="cotRemForn('+i+')">Remover</button></div>'+
+'<input type="text" placeholder="Nome do fornecedor" value="'+cotEsc(f.nome)+'" oninput="cotSet('+i+',\'nome\',this.value)" style="margin-bottom:8px">'+
+'<div class="cot-g3"><div><label class="fl">Frete (R$)</label><input type="text" inputmode="decimal" placeholder="0,00" value="'+cotEsc(f.frete)+'" oninput="cotSet('+i+',\'frete\',this.value)"></div>'+
+'<div><label class="fl">Prazo (dias)</label><input type="text" inputmode="numeric" value="'+cotEsc(f.prazo)+'" oninput="cotSet('+i+',\'prazo\',this.value)"></div>'+
+'<div><label class="fl">Pagamento</label><input type="text" placeholder="28 dias" value="'+cotEsc(f.pgto)+'" oninput="cotSet('+i+',\'pgto\',this.value)"></div></div>'+
+'<label class="fl" style="margin-top:10px">Anexar PDF ou texto</label>'+
+'<input type="file" accept=".pdf,.txt,.csv,text/plain,application/pdf" onchange="cotArquivo('+i+',this)">'+
+(f.arq?'<div class="cot-note">📎 '+cotEsc(f.arq)+'</div>':'')+
+'<textarea rows="4" placeholder="…ou cole aqui o texto da cotação (uma linha por item)" oninput="cotSet('+i+',\'texto\',this.value)" style="margin-top:8px">'+cotEsc(f.texto)+'</textarea>'+
+'<button class="btn-or" style="margin-top:8px;padding:11px;font-size:14px" onclick="cotLer('+i+')">Ler texto e sugerir itens</button>'+
+'<div class="cot-itens">'+
+(f.itens.length ? '<div class="cot-scroll"><table class="cot-t"><tr><th>Item</th><th>Un</th><th>Qtd</th><th>Preço un.</th><th></th></tr>'+
+f.itens.map(function(it,j){ return '<tr><td><input type="text" value="'+cotEsc(it.n)+'" oninput="cotSetItem('+i+','+j+',\'n\',this.value)"></td>'+
+'<td><input type="text" value="'+cotEsc(it.u)+'" style="width:52px" oninput="cotSetItem('+i+','+j+',\'u\',this.value)"></td>'+
+'<td><input type="text" inputmode="decimal" value="'+String(it.q).replace('.',',')+'" style="width:62px" oninput="cotSetItem('+i+','+j+',\'q\',this.value)"></td>'+
+'<td><input type="text" inputmode="decimal" value="'+String(it.p).replace('.',',')+'" style="width:84px" oninput="cotSetItem('+i+','+j+',\'p\',this.value)"></td>'+
+'<td><button class="cot-x" onclick="cotRemItem('+i+','+j+')">✕</button></td></tr>'; }).join('')+'</table></div>' : '<div class="cot-note">Nenhum item ainda. Leia um anexo/texto ou adicione manualmente.</div>')+
+'<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><button class="btn-sec" style="width:auto;padding:8px 12px" onclick="cotAddItem('+i+')">+ item</button><span class="cot-note" id="cot-tot-'+i+'"></span></div></div></div>';
+});
+document.getElementById('cot-forns').innerHTML = h;
+COT_FORN.forEach(function(_,i){ cotAtualizaTot(i); });
+var add=document.getElementById('cot-add'); if(add) add.style.display = COT_FORN.length>=COT_MAX ? 'none' : 'block';
+}
+function cotArquivo(i, inp){
+var f = inp.files && inp.files[0]; if(!f) return;
+COT_FORN[i].arq = f.name;
+var isPdf = /\.pdf$/i.test(f.name) || f.type==='application/pdf';
+if(!isPdf){
+var r = new FileReader();
+r.onload = function(){ COT_FORN[i].texto = String(r.result||''); cotLer(i); };
+r.readAsText(f);
+return;
+}
+toast('Lendo PDF…');
+cotPdfTexto(f).then(function(txt){
+if(!txt || txt.replace(/\s/g,'').length<20){ COT_FORN[i].texto=''; cotRenderEdit(); alert('Este PDF parece escaneado (sem texto selecionável). Cole o texto no campo ao lado ou digite os itens manualmente.'); return; }
+COT_FORN[i].texto = txt; cotLer(i);
+}).catch(function(e){ console.warn(e); toast('Não consegui ler o PDF'); cotRenderEdit(); });
+}
+function cotCarregaPdfJs(){
+return new Promise(function(res,rej){
+if(window.pdfjsLib){ res(window.pdfjsLib); return; }
+var s=document.createElement('script');
+s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+s.onload=function(){ window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; res(window.pdfjsLib); };
+s.onerror=function(){ rej(new Error('pdfjs')); };
+document.head.appendChild(s);
+});
+}
+function cotPdfTexto(file){
+return cotCarregaPdfJs().then(function(lib){
+return file.arrayBuffer().then(function(buf){ return lib.getDocument({data:buf}).promise; });
+}).then(function(pdf){
+var tarefas=[]; for(var p=1;p<=pdf.numPages;p++) tarefas.push(pdf.getPage(p).then(function(pg){ return pg.getTextContent(); }));
+return Promise.all(tarefas);
+}).then(function(pages){
+var linhas=[];
+pages.forEach(function(tc){
+var its=tc.items.filter(function(x){ return x.str && x.str.trim(); }).map(function(x){ return {s:x.str,x:x.transform[4],y:x.transform[5]}; });
+its.sort(function(a,b){ return b.y-a.y || a.x-b.x; });
+var cur=null;
+its.forEach(function(it){
+if(cur && Math.abs(cur.y-it.y)<=3){ cur.p.push(it); }
+else { cur={y:it.y,p:[it]}; linhas.push(cur); }
+});
+});
+return linhas.map(function(l){ return l.p.sort(function(a,b){return a.x-b.x;}).map(function(x){return x.s;}).join(' '); }).join('\n');
+});
+}
+var COT_RE_NUM = /\d{1,3}(?:\.\d{3})+,\d{2,4}|\d+,\d{2,4}|\d+\.\d{2}(?!\d)/g;
+var COT_UN = '(?:un|und|unid|unidade|kg|g|gr|cx|caixa|pct|pacote|pc|pç|l|lt|litro|ml|dz|duzia|dúzia|fd|fardo|sc|saco|bd|balde|pote|lata|gf|garrafa)';
+function cotParseTexto(txt){
+var out=[];
+String(txt||'').split(/\r?\n/).forEach(function(l){
+l=l.replace(/\t/g,' ').replace(/\s+/g,' ').trim(); if(l.length<4) return;
+if(/^(total|subtotal|sub-total|frete|valor total|cnpj|cpf|telefone|tel\b|data|validade|prazo|pagamento|condi|vencimento|proposta|cota[cç][aã]o|p[aá]gina|página)/i.test(l)) return;
+var nums=[],m; COT_RE_NUM.lastIndex=0;
+while((m=COT_RE_NUM.exec(l))) nums.push({i:m.index,v:cotNum(m[0].indexOf(',')>=0?m[0]:m[0].replace('.',','))});
+if(!nums.length) return;
+var head=l.slice(0,nums[0].i).replace(/R\$\s*$/i,'').trim();
+var cands=[], cm, reQ=new RegExp('(\\d+(?:[.,]\\d+)?)\\s*('+COT_UN+')\\b','ig');
+while((cm=reQ.exec(head))) cands.push({i:cm.index,t:cm[0],q:cotParseNum(cm[1]),u:cm[2].toUpperCase()});
+cm = head.match(new RegExp('\\b('+COT_UN+')\\b\\s*(\\d+(?:[.,]\\d+)?)\\s*$','i'));
+if(cm) cands.push({i:head.length-cm[0].length,t:cm[0],q:cotParseNum(cm[2]),u:cm[1].toUpperCase()});
+cm = head.match(/(?:^|\s)(\d+(?:[.,]\d+)?)\s*$/);
+if(cm && head.trim().length>cm[0].trim().length) cands.push({i:head.length-cm[0].length,t:cm[0],q:cotParseNum(cm[1]),u:null});
+cm = head.match(/(?:^|\s)(\d+(?:[.,]\d+)?)\s*[xX]\s+/);
+if(cm) cands.push({i:cm.index,t:cm[0],q:cotParseNum(cm[1]),u:null});
+cands.sort(function(x,y){ return x.i-y.i; });
+var p, q=1, u='UN', pick=null;
+if(nums.length>=2){
+var a=nums[nums.length-2].v, b=nums[nums.length-1].v;
+for(var ci=cands.length-1; ci>=0 && !pick; ci--){
+var c=cands[ci]; if(!(c.q>0)) continue;
+if(Math.abs(a*c.q-b)<=Math.max(0.05,b*0.02)){ pick=c; p=a; }
+else if(Math.abs(b*c.q-a)<=Math.max(0.05,a*0.02)){ pick=c; p=b; }
+}
+if(!pick){ p=a; if(cands.length) pick=cands[cands.length-1]; }
+} else { p=nums[0].v; if(cands.length) pick=cands[cands.length-1]; }
+if(pick){ q=pick.q; if(pick.u) u=pick.u; head=head.replace(pick.t,' '); }
+var um = head.match(new RegExp('\\b('+COT_UN+')\\b\\s*$','i'));
+if(um){ if(!pick||!pick.u) u=um[1].toUpperCase(); head=head.replace(um[0],' '); }
+var nome=head.replace(/^\s*\d+\s*[\-–.)]\s+/,'').replace(/[\-–|:;,]+\s*$/,'').replace(/\s+/g,' ').trim();
+if(nome.length<2 || !(p>0)) return;
+out.push({n:nome,u:u,q:q>0?q:1,p:p});
+});
+return out;
+}
+function cotLer(i){
+var f=COT_FORN[i];
+var its=cotParseTexto(f.texto);
+if(!its.length){ cotRenderEdit(); toast('Não achei itens com preço. Digite manualmente ou ajuste o texto.'); return; }
+f.itens = its; cotRenderEdit(); toast(its.length+' itens sugeridos — confira antes de gerar');
+}
+function cotNorm(s){
+return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]/g,' ')
+.replace(/\b(de|da|do|com|em|tipo|extra|kg|g|gr|un|und|unid|cx|pct|l|lt|ml)\b/g,' ').replace(/\s+/g,' ').trim();
+}
+function cotSim(a,b){
+var A=a.split(' ').filter(Boolean), B=b.split(' ').filter(Boolean);
+if(!A.length||!B.length) return 0;
+var sb={}; B.forEach(function(x){ sb[x]=1; });
+var inter=0; A.forEach(function(x){ if(sb[x]) inter++; });
+var uni=A.length+B.length-inter;
+return (inter/Math.min(A.length,B.length))*0.6 + (inter/uni)*0.4;
+}
+function cotComparar(forn){
+var master=[];
+forn.forEach(function(f,fi){
+f.itens.forEach(function(it){
+if(!it.n || !(it.p>0)) return;
+var key=cotNorm(it.n), best=-1, bs=0;
+master.forEach(function(m,mi){ if(m.precos[fi]!=null) return; var s=cotSim(key,m.key); if(s>bs){ bs=s; best=mi; } });
+var m;
+if(bs>=0.6){ m=master[best]; }
+else { m={n:it.n,key:key,u:it.u,q:0,precos:[]}; master.push(m); }
+m.precos[fi]=it.p; if(it.q>m.q) m.q=it.q;
+});
+});
+var nF=forn.length, tot=[], cob=[], falt=[];
+for(var fi=0; fi<nF; fi++){
+var s=0, c=0, fl=[];
+master.forEach(function(m){ if(m.precos[fi]!=null){ s+=m.q*m.precos[fi]; c++; } else fl.push(m.n); });
+var fr=cotParseNum(forn[fi].frete);
+tot.push({itens:s, frete:fr, total:s+fr}); cob.push(c); falt.push(fl);
+}
+var cand=[]; for(var k=0;k<nF;k++) if(cob[k]===master.length && master.length>0) cand.push(k);
+var aviso='';
+if(!cand.length){
+var mx=Math.max.apply(null,cob); for(var k2=0;k2<nF;k2++) if(cob[k2]===mx) cand.push(k2);
+aviso='Nenhum fornecedor cotou todos os itens; o campeão foi escolhido entre os que cotaram mais itens ('+mx+' de '+master.length+').';
+}
+var camp=cand.reduce(function(a,b){ return tot[b].total<tot[a].total ? b : a; }, cand[0]);
+var ordem=[]; for(var z=0;z<nF;z++) ordem.push(z);
+ordem.sort(function(a,b){ var fa=cob[a]===master.length?0:1, fb=cob[b]===master.length?0:1; return fa-fb || tot[a].total-tot[b].total; });
+var combo=0;
+master.forEach(function(m){
+var mn=Infinity, mi=-1;
+m.precos.forEach(function(p,idx){ if(p!=null && p<mn){ mn=p; mi=idx; } });
+m.melhor=mi; m.min=mn; combo+=m.q*mn;
+});
+return {master:master,tot:tot,cob:cob,falt:falt,camp:camp,ordem:ordem,combo:combo,aviso:aviso};
+}
+function cotGerar(){
+var forn = COT_FORN.filter(function(f){ return f.itens.some(function(it){ return it.n && it.p>0; }); });
+if(forn.length<2){ toast('Preencha itens de pelo menos 2 fornecedores'); return; }
+forn.forEach(function(f,i){ if(!f.nome.trim()) f.nome='Fornecedor '+(i+1); });
+COT_RES = cotComparar(forn); COT_RES.forn = forn; COT_RES.data = new Date();
+document.getElementById('cot-rel-body').innerHTML = cotRelHtml(COT_RES);
+cotMostrar('rel');
+}
+function cotRelHtml(R){
+var F=R.forn, nF=F.length, camp=R.camp, TC=R.tot[camp].total;
+var h='<div class="cot-camp"><div class="cot-trofeu">🏆</div><div><div class="cot-camp-l">Fornecedor campeão (menor preço total)</div><div class="cot-camp-n">'+cotEsc(F[camp].nome)+'</div><div class="cot-camp-v">'+cotBRL(TC)+'</div></div></div>';
+if(R.aviso) h+='<div class="cot-warn">⚠️ '+cotEsc(R.aviso)+'</div>';
+h+='<div class="card"><div class="fl">Ranking</div><div class="cot-scroll"><table class="cot-t cot-rk"><tr><th>#</th><th>Fornecedor</th><th>Itens</th><th>Frete</th><th>Total</th><th>vs campeão</th><th>Prazo</th><th>Pgto</th></tr>';
+R.ordem.forEach(function(fi,pos){
+var t=R.tot[fi], dif=TC>0?((t.total-TC)/TC*100):0, full=R.cob[fi]===R.master.length;
+h+='<tr'+(fi===camp?' class="best"':'')+'><td>'+(pos+1)+'</td><td><b>'+cotEsc(F[fi].nome)+'</b>'+(full?'':'<br><small class="cot-red">cotou '+R.cob[fi]+'/'+R.master.length+' itens</small>')+'</td><td>'+cotBRL(t.itens)+'</td><td>'+cotBRL(t.frete)+'</td><td><b>'+cotBRL(t.total)+'</b></td><td>'+(fi===camp?'—':'+'+dif.toFixed(1).replace('.',',')+'%')+'</td><td>'+(F[fi].prazo?cotEsc(F[fi].prazo)+' d':'—')+'</td><td>'+(cotEsc(F[fi].pgto)||'—')+'</td></tr>';
+});
+h+='</table></div></div>';
+h+='<div class="card"><div class="fl">Preço unitário por item</div><div class="cot-scroll"><table class="cot-t"><tr><th>Item</th><th>Qtd</th>'+F.map(function(f){ return '<th>'+cotEsc(f.nome)+'</th>'; }).join('')+'<th>Melhor</th></tr>';
+R.master.forEach(function(m){
+h+='<tr><td>'+cotEsc(m.n)+'</td><td>'+String(m.q).replace('.',',')+' '+cotEsc(m.u)+'</td>';
+for(var fi=0; fi<nF; fi++){ var p=m.precos[fi]; h+='<td class="'+(p!=null&&fi===m.melhor?'cot-min':'')+(p==null?' cot-na':'')+'">'+(p==null?'—':cotBRL(p))+'</td>'; }
+h+='<td>'+(m.melhor>=0?cotEsc(F[m.melhor].nome):'—')+'</td></tr>';
+});
+h+='</table></div></div>';
+var eco=TC-R.combo;
+h+='<div class="card"><div class="fl">Melhor combinação (comprando cada item do mais barato)</div><div style="font-size:20px;font-weight:700">'+cotBRL(R.combo)+'</div><div class="cot-note">'+(eco>0.005?'Economia de '+cotBRL(eco)+' em relação ao campeão, mas exige dividir o pedido entre fornecedores (frete não incluído).':'O campeão já é o melhor também item a item.')+'</div></div>';
+var fa=[]; R.falt.forEach(function(l,fi){ if(l.length) fa.push('<b>'+cotEsc(F[fi].nome)+'</b> não cotou: '+l.map(cotEsc).join(', ')); });
+if(fa.length) h+='<div class="card"><div class="fl">Itens não cotados</div><div class="cot-note" style="line-height:1.7">'+fa.join('<br>')+'</div></div>';
+return h;
+}
+function cotExcel(){
+var R=COT_RES; if(!R){ return; }
+var F=R.forn, rows=[['COMPARATIVO DE COTAÇÕES — '+R.data.toLocaleDateString('pt-BR')],['Campeão (menor preço total):',F[R.camp].nome,R.tot[R.camp].total],[],['RANKING'],['#','Fornecedor','Itens (R$)','Frete (R$)','Total (R$)','Prazo (dias)','Pagamento','Itens cotados']];
+R.ordem.forEach(function(fi,pos){ var t=R.tot[fi]; rows.push([pos+1,F[fi].nome,+t.itens.toFixed(2),+t.frete.toFixed(2),+t.total.toFixed(2),F[fi].prazo||'',F[fi].pgto||'',R.cob[fi]+'/'+R.master.length]); });
+rows.push([],['PREÇO UNITÁRIO POR ITEM'],['Item','Un','Qtd'].concat(F.map(function(f){return f.nome;}),['Melhor']));
+R.master.forEach(function(m){ rows.push([m.n,m.u,m.q].concat(F.map(function(f,fi){ return m.precos[fi]==null?'':m.precos[fi]; }),[m.melhor>=0?F[m.melhor].nome:''])); });
+rows.push([],['Melhor combinação (item a item)',+R.combo.toFixed(2)]);
+var ws=XLSX.utils.aoa_to_sheet(rows), wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Comparativo');
+XLSX.writeFile(wb,'Cotacoes_'+R.data.toISOString().slice(0,10)+'.xlsx');
+}
+function cotPdf(){
+var R=COT_RES; if(!R) return;
+var w=window.open('','_blank'); if(!w){ toast('Libere pop-ups para gerar o PDF'); return; }
+w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Comparativo de cotações</title><style>body{font-family:Arial,sans-serif;padding:20px;color:#222}h1{font-size:20px;margin-bottom:2px}.card{margin:14px 0}.fl{font-weight:700;font-size:12px;text-transform:uppercase;margin-bottom:6px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #bbb;padding:5px 7px;text-align:left}th{background:#eee}.best td{background:#e1f5ee}.cot-min{background:#e1f5ee;font-weight:700}.cot-camp{border:2px solid #8B7355;padding:12px;margin:12px 0;display:flex;gap:12px;align-items:center}.cot-camp-n{font-size:20px;font-weight:700}.cot-camp-l,.cot-note{font-size:12px;color:#555}.cot-trofeu{font-size:34px}.cot-warn{background:#fff3cd;padding:8px;font-size:12px}.cot-red{color:#c62828}@page{size:A4 landscape;margin:12mm}</style></head><body><h1>Comparativo de cotações · Masha Group</h1><div class="cot-note">'+cotEsc(getUnidadeAtual())+' · '+R.data.toLocaleDateString('pt-BR')+'</div>'+cotRelHtml(R)+'</body></html>');
+w.document.close(); setTimeout(function(){ w.focus(); w.print(); },400);
+}
+(function(){
+try{ SIDE_ITENS.splice(3,0,['__cot','💲','Cotações']); }catch(e){}
+var _sg = sideGo;
+sideGo = function(id){ if(id==='__cot') return cotAbrir(); return _sg.apply(this,arguments); };
+try{ renderSide(); }catch(e){}
+})();
 </script>
 </body>
 </html>
